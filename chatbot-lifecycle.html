@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Chatbot Request Lifecycle</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0a0a0f;
+    color: #e0e0e0;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+    user-select: none;
+  }
+
+  h2.sr-only {
+    position: absolute; width: 1px; height: 1px;
+    padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0,0,0,0); border: 0;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px 40px;
+    min-height: 100vh;
+  }
+
+  #title-bar {
+    text-align: center;
+    margin-bottom: 28px;
+  }
+
+  #title-bar h1 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    background: linear-gradient(90deg, #a855f7, #22d3ee);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  #title-bar p {
+    font-size: 0.78rem;
+    color: #666;
+    margin-top: 4px;
+  }
+
+  #flow {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    width: 100%;
+    max-width: 760px;
+  }
+
+  /* NODE CARDS */
+  .node-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+  }
+
+  .node {
+    width: 100%;
+    max-width: 680px;
+    background: #12121e;
+    border: 1.5px solid #2a2a3e;
+    border-radius: 12px;
+    padding: 0;
+    transition: border-color 0.35s ease, box-shadow 0.35s ease, transform 0.25s ease;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .node::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    background: radial-gradient(ellipse at 50% 0%, rgba(168,85,247,0.08), transparent 70%);
+    pointer-events: none;
+  }
+
+  .node.active::before { opacity: 1; }
+
+  .node.active {
+    border-color: #a855f7;
+    box-shadow: 0 0 0 1px #a855f740, 0 0 28px #a855f730, 0 4px 24px rgba(0,0,0,0.5);
+    transform: scale(1.012);
+  }
+
+  .node.visited {
+    border-color: #22d3ee44;
+  }
+
+  .node.visited:not(.active) {
+    box-shadow: 0 0 12px #22d3ee10;
+  }
+
+  .node-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+  }
+
+  .node-icon {
+    width: 44px; height: 44px;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.4rem;
+    flex-shrink: 0;
+    background: #1a1a2e;
+    border: 1px solid #2a2a4e;
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+
+  .node.active .node-icon {
+    background: #2a1a4e;
+    border-color: #a855f760;
+    box-shadow: 0 0 12px #a855f740;
+  }
+
+  .node-meta { flex: 1; min-width: 0; }
+
+  .node-step {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #555;
+    margin-bottom: 2px;
+  }
+
+  .node.active .node-step { color: #a855f7; }
+  .node.visited:not(.active) .node-step { color: #22d3ee88; }
+
+  .node-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #ccc;
+    transition: color 0.3s;
+  }
+
+  .node.active .node-title { color: #fff; }
+
+  .node-subtitle {
+    font-size: 0.72rem;
+    color: #444;
+    margin-top: 2px;
+  }
+
+  .node.active .node-subtitle { color: #888; }
+
+  .expand-btn {
+    font-size: 0.7rem;
+    color: #444;
+    padding: 4px 8px;
+    border: 1px solid #2a2a3e;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s;
+    flex-shrink: 0;
+  }
+
+  .expand-btn:hover, .node.active .expand-btn {
+    color: #a855f7;
+    border-color: #a855f760;
+  }
+
+  /* CONTENT PANEL */
+  .node-content {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.4s ease, opacity 0.3s ease;
+    opacity: 0;
+    border-top: 1px solid transparent;
+  }
+
+  .node-content.open {
+    max-height: 500px;
+    opacity: 1;
+    border-top-color: #1e1e2e;
+  }
+
+  .content-inner {
+    padding: 16px 20px 20px;
+  }
+
+  /* VISUAL DEMO */
+  .demo-area {
+    margin-bottom: 14px;
+  }
+
+  /* Chat bubbles */
+  .chat-bubble {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 10px;
+    max-width: 100%;
+  }
+
+  .avatar {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+  }
+
+  .avatar.user { background: #2d1b4e; border: 1px solid #a855f740; }
+  .avatar.ai { background: #0d2a2a; border: 1px solid #22d3ee40; }
+
+  .bubble-text {
+    background: #1e1e32;
+    border: 1px solid #2a2a4a;
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 0.85rem;
+    color: #ccc;
+    line-height: 1.5;
+  }
+
+  .bubble-text.ai-reply {
+    background: #0d2a2e;
+    border-color: #22d3ee30;
+    color: #7fffd4;
+  }
+
+  /* Merge animation area */
+  .merge-area {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .prompt-block {
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 0.78rem;
+    border: 1px solid;
+  }
+
+  .prompt-block.user-text {
+    background: #1e1830;
+    border-color: #a855f740;
+    color: #d4b0ff;
+  }
+
+  .prompt-block.system-text {
+    background: #0d1e2a;
+    border-color: #22d3ee40;
+    color: #7fd4ee;
+    transform: translateY(-10px);
+    opacity: 0;
+    transition: transform 0.6s ease, opacity 0.6s ease;
+  }
+
+  .node.active .prompt-block.system-text,
+  .node.visited .prompt-block.system-text {
+    transform: translateY(0);
+    opacity: 1;
+  }
+
+  .merge-arrow {
+    text-align: center;
+    font-size: 1.1rem;
+    color: #a855f7;
+  }
+
+  .merged-block {
+    background: #181828;
+    border: 1px solid #a855f760;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 0.78rem;
+    color: #e0d0ff;
+    opacity: 0;
+    transform: scale(0.96);
+    transition: opacity 0.4s ease 0.5s, transform 0.4s ease 0.5s;
+  }
+
+  .node.active .merged-block,
+  .node.visited .merged-block {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  /* Thinking animation */
+  .thinking-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: 8px 0;
+  }
+
+  .brain-icon {
+    font-size: 2.5rem;
+    animation: none;
+  }
+
+  .node.active .brain-icon { animation: pulse-brain 1.5s ease-in-out infinite; }
+
+  @keyframes pulse-brain {
+    0%, 100% { filter: drop-shadow(0 0 6px #a855f7); transform: scale(1); }
+    50% { filter: drop-shadow(0 0 18px #22d3ee); transform: scale(1.12); }
+  }
+
+  .thinking-dots {
+    display: flex; gap: 8px;
+  }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #a855f7;
+    opacity: 0.3;
+  }
+
+  .node.active .dot:nth-child(1) { animation: blink 1.2s ease-in-out infinite 0s; }
+  .node.active .dot:nth-child(2) { animation: blink 1.2s ease-in-out infinite 0.2s; }
+  .node.active .dot:nth-child(3) { animation: blink 1.2s ease-in-out infinite 0.4s; }
+
+  @keyframes blink {
+    0%, 100% { opacity: 0.3; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.3); background: #22d3ee; }
+  }
+
+  .thinking-label {
+    font-size: 0.78rem;
+    color: #666;
+    letter-spacing: 0.06em;
+  }
+
+  .node.active .thinking-label { color: #a855f7; animation: fade-text 2s ease-in-out infinite; }
+
+  @keyframes fade-text {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
+  }
+
+  /* JSON DISPLAY */
+  .json-display {
+    background: #0d0d1a;
+    border: 1px solid #1e1e2e;
+    border-radius: 8px;
+    padding: 14px 16px;
+    font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+    font-size: 0.72rem;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 260px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #2a2a4e transparent;
+  }
+
+  .json-display::-webkit-scrollbar { width: 4px; }
+  .json-display::-webkit-scrollbar-track { background: transparent; }
+  .json-display::-webkit-scrollbar-thumb { background: #2a2a4e; border-radius: 4px; }
+
+  .json-key { color: #a78bfa; }
+  .json-str { color: #86efac; }
+  .json-num { color: #fbbf24; }
+  .json-bool { color: #f472b6; }
+  .json-null { color: #64748b; }
+  .json-punct { color: #475569; }
+  .json-bracket { color: #94a3b8; }
+
+  /* CONNECTOR ARROWS */
+  .connector {
+    position: relative;
+    width: 2px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+  }
+
+  .connector-line {
+    position: absolute;
+    top: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 2px;
+    height: 100%;
+    background: linear-gradient(to bottom, #2a2a4e, #2a2a4e);
+    transition: background 0.5s;
+  }
+
+  .connector.active .connector-line {
+    background: linear-gradient(to bottom, #a855f7, #22d3ee);
+    box-shadow: 0 0 8px #a855f760;
+  }
+
+  .connector.visited .connector-line {
+    background: linear-gradient(to bottom, #22d3ee60, #22d3ee40);
+  }
+
+  .arrow-head {
+    position: absolute;
+    bottom: -1px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 7px solid #2a2a4e;
+    transition: border-top-color 0.5s;
+  }
+
+  .connector.active .arrow-head { border-top-color: #22d3ee; }
+  .connector.visited .arrow-head { border-top-color: #22d3ee60; }
+
+  .data-packet {
+    position: absolute;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff, #a855f7);
+    box-shadow: 0 0 8px #a855f7, 0 0 16px #22d3ee;
+    left: 50%;
+    transform: translateX(-50%);
+    top: 0;
+    opacity: 0;
+    z-index: 10;
+  }
+
+  .connector.animating .data-packet {
+    animation: travel 0.7s cubic-bezier(0.4,0,0.2,1) forwards;
+  }
+
+  @keyframes travel {
+    0% { top: -5px; opacity: 0; }
+    15% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { top: calc(100% - 5px); opacity: 0; }
+  }
+
+  /* CONTROLS LEGEND */
+  #legend {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: #0e0e1a;
+    border: 1px solid #2a2a4e;
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 0.68rem;
+    color: #555;
+    line-height: 1.9;
+    z-index: 100;
+    min-width: 180px;
+  }
+
+  #legend h3 {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: #a855f7;
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+
+  .key-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .key-label {
+    color: #777;
+  }
+
+  kbd {
+    background: #1a1a2e;
+    border: 1px solid #2a2a4e;
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 0.65rem;
+    color: #22d3ee;
+    font-family: inherit;
+  }
+
+  /* PROGRESS BAR */
+  #progress {
+    width: 100%;
+    max-width: 680px;
+    height: 3px;
+    background: #1a1a2e;
+    border-radius: 2px;
+    margin-bottom: 20px;
+    overflow: hidden;
+  }
+
+  #progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #a855f7, #22d3ee);
+    border-radius: 2px;
+    transition: width 0.4s ease;
+    box-shadow: 0 0 8px #a855f780;
+    width: 0%;
+  }
+
+  /* STEP COUNTER */
+  #step-counter {
+    font-size: 0.72rem;
+    color: #444;
+    margin-bottom: 16px;
+    letter-spacing: 0.08em;
+  }
+
+  #step-counter span { color: #a855f7; font-weight: 600; }
+
+  /* AUTO-PLAY INDICATOR */
+  #autoplay-badge {
+    position: fixed;
+    top: 16px;
+    right: 20px;
+    background: #1a0a2e;
+    border: 1px solid #a855f760;
+    border-radius: 20px;
+    padding: 6px 14px;
+    font-size: 0.7rem;
+    color: #a855f7;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    z-index: 100;
+  }
+
+  #autoplay-badge.visible { display: flex; }
+
+  .autoplay-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #a855f7;
+    animation: blink 0.8s ease-in-out infinite;
+  }
+
+  /* BUTTONS */
+  #controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 28px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  button.ctrl-btn {
+    background: #12121e;
+    border: 1px solid #2a2a4e;
+    border-radius: 8px;
+    color: #aaa;
+    padding: 8px 18px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s, box-shadow 0.2s;
+    font-family: inherit;
+  }
+
+  button.ctrl-btn:hover {
+    border-color: #a855f7;
+    color: #fff;
+    box-shadow: 0 0 10px #a855f730;
+  }
+
+  button.ctrl-btn.primary {
+    border-color: #a855f7;
+    color: #a855f7;
+  }
+
+  button.ctrl-btn.primary:hover {
+    background: #1a0a2e;
+    box-shadow: 0 0 16px #a855f740;
+  }
+</style>
+</head>
+<body>
+<h2 class="sr-only">AI Chatbot Request Lifecycle — interactive animated flowchart showing 6 steps from user input to rendered AI response.</h2>
+
+<div id="autoplay-badge">
+  <div class="autoplay-dot"></div>
+  Auto-playing...
+</div>
+
+<div id="app">
+  <div id="title-bar">
+    <h1>AI Chatbot Request Lifecycle</h1>
+    <p>Visualizing what happens from user input to AI response</p>
+  </div>
+
+  <div id="progress"><div id="progress-fill"></div></div>
+  <div id="step-counter">Step <span id="cur-step">0</span> / 6</div>
+
+  <div id="flow"></div>
+
+  <div id="controls">
+    <button class="ctrl-btn" onclick="prevStep()">← Previous</button>
+    <button class="ctrl-btn primary" onclick="nextStep()">Next →</button>
+    <button class="ctrl-btn" onclick="reset()">↺ Reset</button>
+    <button class="ctrl-btn" id="autoplay-btn" onclick="toggleAutoplay()">▶ Auto-play</button>
+  </div>
+</div>
+
+<div id="legend">
+  <h3>Keyboard Controls</h3>
+  <div class="key-row"><span class="key-label">Next step</span><span><kbd>→</kbd> <kbd>Space</kbd></span></div>
+  <div class="key-row"><span class="key-label">Previous</span><kbd>←</kbd></div>
+  <div class="key-row"><span class="key-label">Reset</span><kbd>R</kbd></div>
+  <div class="key-row"><span class="key-label">Auto-play</span><kbd>A</kbd></div>
+  <div class="key-row"><span class="key-label">Jump to step</span><kbd>1</kbd>–<kbd>6</kbd></div>
+  <div class="key-row"><span class="key-label">Expand panel</span><kbd>E</kbd></div>
+</div>
+
+<script>
+const STEPS = [
+  {
+    id: 'user-input',
+    step: 'Step 01',
+    icon: '💬',
+    title: 'User Input',
+    subtitle: 'User sends a message via the chat interface',
+    demoType: 'chat-user',
+    jsonLabel: 'Raw Input Event',
+    json: {
+      event: "message_submitted",
+      timestamp: "2026-06-14T10:32:07.214Z",
+      session_id: "sess_8f2k9x",
+      user_id: "usr_4aw91b",
+      input: {
+        text: "Explain how neural networks learn from data.",
+        channel: "web_chat",
+        locale: "en-US"
+      }
+    }
+  },
+  {
+    id: 'prompt-construction',
+    step: 'Step 02',
+    icon: '🔧',
+    title: 'Prompt Construction',
+    subtitle: 'System prompt + user message merged into final prompt',
+    demoType: 'merge',
+    jsonLabel: 'Constructed Messages Array',
+    json: {
+      messages: [
+        {
+          role: "system",
+          content: "You are a helpful AI assistant specialized in explaining technical concepts clearly and concisely. Always use examples. Respond in the user's language."
+        },
+        {
+          role: "user",
+          content: "Explain how neural networks learn from data."
+        }
+      ],
+      context_tokens_used: 47,
+      history_turns_included: 0
+    }
+  },
+  {
+    id: 'api-payload',
+    step: 'Step 03',
+    icon: '📦',
+    title: 'API Request Payload',
+    subtitle: 'Full request body sent to the Claude API',
+    demoType: 'json-only',
+    jsonLabel: 'POST /v1/messages',
+    json: {
+      model: "claude-sonnet-4-6",
+      max_tokens: 1024,
+      temperature: 0.7,
+      top_p: 0.95,
+      system: "You are a helpful AI assistant specialized in explaining technical concepts clearly and concisely. Always use examples. Respond in the user's language.",
+      messages: [
+        {
+          role: "user",
+          content: "Explain how neural networks learn from data."
+        }
+      ],
+      metadata: {
+        user_id: "usr_4aw91b"
+      },
+      stream: false
+    }
+  },
+  {
+    id: 'ai-processing',
+    step: 'Step 04',
+    icon: '🧠',
+    title: 'AI Processing',
+    subtitle: 'Model performs forward pass, generates token-by-token',
+    demoType: 'thinking',
+    jsonLabel: 'Internal Telemetry (approximate)',
+    json: {
+      status: "processing",
+      model: "claude-sonnet-4-6",
+      request_id: "req_01XkpMnV8qRz2Pw",
+      processing: {
+        prompt_tokens: 89,
+        estimated_output_tokens: "~320",
+        queue_time_ms: 12,
+        inference_start: "2026-06-14T10:32:07.301Z"
+      },
+      note: "Token generation happens in parallel attention layers"
+    }
+  },
+  {
+    id: 'ai-response',
+    step: 'Step 05',
+    icon: '✨',
+    title: 'AI Response',
+    subtitle: 'Raw API response received from the model',
+    demoType: 'json-only',
+    jsonLabel: 'API Response Body',
+    json: {
+      id: "msg_01XkpMnV8qRz2Pw9sLa",
+      type: "message",
+      role: "assistant",
+      model: "claude-sonnet-4-6",
+      content: [
+        {
+          type: "text",
+          text: "Neural networks learn through a process called **backpropagation** combined with **gradient descent**.\n\n1. **Forward pass**: Input data flows through layers, each applying weights + activation functions.\n2. **Loss calculation**: The output is compared to the expected answer using a loss function (e.g., cross-entropy).\n3. **Backward pass**: Gradients of the loss w.r.t. each weight are computed.\n4. **Weight update**: Weights adjust slightly in the direction that reduces loss.\n\nExample: Training an image classifier — after seeing a cat labeled \"cat\", the network nudges its weights so similar images score higher for \"cat\" next time."
+        }
+      ],
+      stop_reason: "end_turn",
+      usage: {
+        input_tokens: 89,
+        output_tokens: 318
+      }
+    }
+  },
+  {
+    id: 'render',
+    step: 'Step 06',
+    icon: '🖥️',
+    title: 'Render to User',
+    subtitle: 'Response parsed, markdown rendered, displayed in chat',
+    demoType: 'chat-ai',
+    jsonLabel: 'UI Render Event',
+    json: {
+      event: "message_rendered",
+      timestamp: "2026-06-14T10:32:09.871Z",
+      latency_ms: 2657,
+      render: {
+        markdown_parsed: true,
+        code_blocks: 0,
+        bold_spans: 6,
+        list_items: 4,
+        estimated_reading_time_s: 25
+      },
+      tokens: {
+        input: 89,
+        output: 318,
+        total: 407
+      },
+      session_id: "sess_8f2k9x"
+    }
+  }
+];
+
+let currentStep = 0;
+let autoplayTimer = null;
+let expandedNodes = new Set();
+
+function syntaxHighlight(json) {
+  const str = JSON.stringify(json, null, 2);
+  return str
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, function(match) {
+      let cls = 'json-num';
+      if (/^"/.test(match)) {
+        if (/:$/.test(match)) {
+          cls = 'json-key';
+          match = match.replace(/:$/, '');
+          return '<span class="' + cls + '">' + match + '</span><span class="json-punct">:</span>';
+        } else { cls = 'json-str'; }
+      } else if (/true|false/.test(match)) { cls = 'json-bool'; }
+      else if (/null/.test(match)) { cls = 'json-null'; }
+      return '<span class="' + cls + '">' + match + '</span>';
+    })
+    .replace(/[{}\[\]]/g, m => '<span class="json-bracket">' + m + '</span>')
+    .replace(/,(?=\n)/g, '<span class="json-punct">,</span>');
+}
+
+function buildDemo(step) {
+  if (step.demoType === 'chat-user') {
+    return `<div class="demo-area">
+      <div class="chat-bubble">
+        <div class="avatar user">👤</div>
+        <div class="bubble-text">${step.json.input.text}</div>
+      </div>
+    </div>`;
+  }
+  if (step.demoType === 'merge') {
+    return `<div class="demo-area">
+      <div class="merge-area">
+        <div class="prompt-block user-text">👤 <strong>User:</strong> Explain how neural networks learn from data.</div>
+        <div style="text-align:center;font-size:0.7rem;color:#555;margin:2px 0;">+ sliding in ↓</div>
+        <div class="prompt-block system-text">⚙️ <strong>System:</strong> You are a helpful AI assistant specialized in explaining technical concepts clearly and concisely…</div>
+        <div class="merge-arrow">⟶ merged ⟶</div>
+        <div class="merged-block">📋 <strong>Final prompt array:</strong> [system prompt + user message] ready for API</div>
+      </div>
+    </div>`;
+  }
+  if (step.demoType === 'thinking') {
+    return `<div class="demo-area">
+      <div class="thinking-area">
+        <div class="brain-icon">🧠</div>
+        <div class="thinking-dots">
+          <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        </div>
+        <div class="thinking-label">GENERATING RESPONSE · TOKEN BY TOKEN</div>
+      </div>
+    </div>`;
+  }
+  if (step.demoType === 'chat-ai') {
+    return `<div class="demo-area">
+      <div class="chat-bubble">
+        <div class="avatar ai">🤖</div>
+        <div class="bubble-text ai-reply">Neural networks learn through <strong style="color:#a3e635">backpropagation</strong> + <strong style="color:#a3e635">gradient descent</strong>. Input flows forward, loss is computed, gradients flow backward, weights update — repeat until accuracy improves.</div>
+      </div>
+    </div>`;
+  }
+  return '';
+}
+
+function buildFlow() {
+  const flow = document.getElementById('flow');
+  flow.innerHTML = '';
+
+  STEPS.forEach((step, i) => {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'node-wrapper';
+
+    const node = document.createElement('div');
+    node.className = 'node';
+    node.id = 'node-' + i;
+    node.setAttribute('tabindex', '0');
+
+    node.innerHTML = `
+      <div class="node-header">
+        <div class="node-icon">${step.icon}</div>
+        <div class="node-meta">
+          <div class="node-step">${step.step}</div>
+          <div class="node-title">${step.title}</div>
+          <div class="node-subtitle">${step.subtitle}</div>
+        </div>
+        <button class="expand-btn" onclick="toggleExpand(${i}, event)" title="Toggle data panel">[data]</button>
+      </div>
+      <div class="node-content" id="content-${i}">
+        <div class="content-inner">
+          ${buildDemo(step)}
+          <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.1em;color:#555;margin-bottom:6px;">${step.jsonLabel}</div>
+          <div class="json-display">${syntaxHighlight(step.json)}</div>
+        </div>
+      </div>
+    `;
+
+    node.addEventListener('click', (e) => {
+      if (!e.target.closest('.expand-btn')) {
+        goToStep(i + 1);
+      }
+    });
+
+    wrapper.appendChild(node);
+
+    if (i < STEPS.length - 1) {
+      const conn = document.createElement('div');
+      conn.className = 'connector';
+      conn.id = 'conn-' + i;
+      conn.innerHTML = `
+        <div class="connector-line"></div>
+        <div class="arrow-head"></div>
+        <div class="data-packet"></div>
+      `;
+      wrapper.appendChild(conn);
+    }
+
+    flow.appendChild(wrapper);
+  });
+}
+
+function toggleExpand(i, event) {
+  event && event.stopPropagation();
+  const content = document.getElementById('content-' + i);
+  if (expandedNodes.has(i)) {
+    expandedNodes.delete(i);
+    content.classList.remove('open');
+  } else {
+    expandedNodes.add(i);
+    content.classList.add('open');
+  }
+}
+
+function animateConnector(i) {
+  const conn = document.getElementById('conn-' + i);
+  if (!conn) return;
+  conn.classList.remove('animating');
+  void conn.offsetWidth; // reflow
+  conn.classList.add('animating');
+  conn.classList.add('active');
+  setTimeout(() => conn.classList.remove('animating'), 800);
+}
+
+function updateUI() {
+  STEPS.forEach((_, i) => {
+    const node = document.getElementById('node-' + i);
+    const conn = document.getElementById('conn-' + i);
+    const stepNum = i + 1;
+
+    node.classList.remove('active', 'visited');
+    if (conn) conn.classList.remove('active', 'visited', 'animating');
+
+    if (stepNum === currentStep) {
+      node.classList.add('active');
+      if (!expandedNodes.has(i)) {
+        expandedNodes.add(i);
+        document.getElementById('content-' + i).classList.add('open');
+      }
+    } else if (stepNum < currentStep) {
+      node.classList.add('visited');
+      if (conn) conn.classList.add('visited');
+    }
+  });
+
+  const pct = currentStep === 0 ? 0 : (currentStep / STEPS.length) * 100;
+  document.getElementById('progress-fill').style.width = pct + '%';
+  document.getElementById('cur-step').textContent = currentStep;
+}
+
+function goToStep(step) {
+  const prev = currentStep;
+  currentStep = Math.max(0, Math.min(STEPS.length, step));
+  updateUI();
+
+  if (currentStep > prev && currentStep > 1) {
+    animateConnector(currentStep - 2);
+  }
+}
+
+function nextStep() {
+  if (currentStep < STEPS.length) goToStep(currentStep + 1);
+}
+
+function prevStep() {
+  if (currentStep > 0) {
+    if (currentStep > 0) {
+      const i = currentStep - 1;
+      expandedNodes.delete(i);
+      const el = document.getElementById('content-' + i);
+      if (el) el.classList.remove('open');
+    }
+    goToStep(currentStep - 1);
+  }
+}
+
+function reset() {
+  stopAutoplay();
+  expandedNodes.clear();
+  document.querySelectorAll('.node-content').forEach(el => el.classList.remove('open'));
+  goToStep(0);
+}
+
+function startAutoplay() {
+  if (currentStep === STEPS.length) reset();
+  const badge = document.getElementById('autoplay-badge');
+  const btn = document.getElementById('autoplay-btn');
+  badge.classList.add('visible');
+  btn.textContent = '⏹ Stop';
+
+  function tick() {
+    if (currentStep < STEPS.length) {
+      nextStep();
+      autoplayTimer = setTimeout(tick, 2000);
+    } else {
+      stopAutoplay();
+    }
+  }
+  autoplayTimer = setTimeout(tick, 600);
+}
+
+function stopAutoplay() {
+  if (autoplayTimer) { clearTimeout(autoplayTimer); autoplayTimer = null; }
+  document.getElementById('autoplay-badge').classList.remove('visible');
+  document.getElementById('autoplay-btn').textContent = '▶ Auto-play';
+}
+
+function toggleAutoplay() {
+  if (autoplayTimer) stopAutoplay();
+  else startAutoplay();
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+  switch (e.key) {
+    case 'ArrowRight':
+    case ' ':
+      e.preventDefault();
+      nextStep();
+      break;
+    case 'ArrowLeft':
+      e.preventDefault();
+      prevStep();
+      break;
+    case 'r': case 'R':
+      reset();
+      break;
+    case 'a': case 'A':
+      toggleAutoplay();
+      break;
+    case 'e': case 'E':
+      if (currentStep > 0) toggleExpand(currentStep - 1);
+      break;
+    case '1': case '2': case '3': case '4': case '5': case '6':
+      goToStep(parseInt(e.key));
+      break;
+  }
+});
+
+buildFlow();
+updateUI();
+</script>
+</body>
+</html>

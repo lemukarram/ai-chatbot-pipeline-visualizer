@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Pipeline Visualizer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121e;
+    --surface2: #1a1a2e;
+    --border: #2a2a3e;
+    --border-bright: #3a3a5e;
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --text-muted: #64748b;
+
+    --blue: #3b82f6;
+    --blue-bg: rgba(59, 130, 246, 0.1);
+    --blue-border: rgba(59, 130, 246, 0.35);
+
+    --purple: #a855f7;
+    --purple-bg: rgba(168, 85, 247, 0.1);
+    --purple-border: rgba(168, 85, 247, 0.35);
+
+    --amber: #f59e0b;
+    --amber-bg: rgba(245, 158, 11, 0.1);
+    --amber-border: rgba(245, 158, 11, 0.35);
+
+    --cyan: #22d3ee;
+    --cyan-bg: rgba(34, 211, 238, 0.1);
+    --cyan-border: rgba(34, 211, 238, 0.35);
+
+    --green: #10b981;
+    --green-bg: rgba(16, 185, 129, 0.1);
+    --green-border: rgba(16, 185, 129, 0.35);
+
+    --pink: #ec4899;
+    --pink-bg: rgba(236, 72, 153, 0.1);
+    --pink-border: rgba(236, 72, 153, 0.35);
+
+    --json-key: #a78bfa;
+    --json-str: #86efac;
+    --json-num: #fbbf24;
+    --json-bool: #f472b6;
+    --json-null: #64748b;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    overflow: hidden;
+  }
+
+  /* Layout */
+  .root {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  .top-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    min-height: 52px;
+  }
+
+  .rec-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #ef4444;
+    letter-spacing: 0.5px;
+  }
+
+  .rec-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ef4444;
+    animation: rec-blink 1.2s ease-in-out infinite;
+  }
+
+  @keyframes rec-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.2; }
+  }
+
+  .top-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: 0.3px;
+  }
+
+  .top-subtitle {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .top-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ws-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .ws-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+
+  .ws-dot.connected {
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+  }
+
+  .ws-dot.error { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+
+  .btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .btn:hover { border-color: var(--purple); color: var(--purple); }
+  .btn.active { border-color: var(--pink); color: var(--pink); background: var(--pink-bg); }
+
+  /* Split */
+  .split {
+    display: grid;
+    grid-template-columns: 40% 60%;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* Pipeline panel */
+  .pipeline-panel {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .pipeline-header {
+    padding: 12px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .pipeline-header-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .request-id {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    margin-left: auto;
+  }
+
+  .pipeline-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pipeline-scroll::-webkit-scrollbar { width: 4px; }
+  .pipeline-scroll::-webkit-scrollbar-track { background: transparent; }
+  .pipeline-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* Stage cards */
+  .stage-card {
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    transition: border-color 0.3s, box-shadow 0.3s;
+  }
+
+  .stage-card.active-glow-blue  { border-color: var(--blue-border);   box-shadow: 0 0 18px rgba(59,130,246,0.25),  inset 0 0 18px rgba(59,130,246,0.04); }
+  .stage-card.active-glow-purple{ border-color: var(--purple-border);  box-shadow: 0 0 18px rgba(168,85,247,0.25),  inset 0 0 18px rgba(168,85,247,0.04); }
+  .stage-card.active-glow-amber { border-color: var(--amber-border);   box-shadow: 0 0 18px rgba(245,158,11,0.25),  inset 0 0 18px rgba(245,158,11,0.04); }
+  .stage-card.active-glow-cyan  { border-color: var(--cyan-border);    box-shadow: 0 0 18px rgba(34,211,238,0.25),  inset 0 0 18px rgba(34,211,238,0.04); }
+  .stage-card.active-glow-green { border-color: var(--green-border);   box-shadow: 0 0 18px rgba(16,185,129,0.25),  inset 0 0 18px rgba(16,185,129,0.04); }
+  .stage-card.active-glow-pink  { border-color: var(--pink-border);    box-shadow: 0 0 18px rgba(236,72,153,0.25),  inset 0 0 18px rgba(236,72,153,0.04); }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.2s;
+  }
+
+  .card-header:hover { background: rgba(255,255,255,0.03); }
+
+  .stage-num {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .num-blue   { background: var(--blue-bg);   color: var(--blue);   border: 1px solid var(--blue-border);   }
+  .num-purple { background: var(--purple-bg); color: var(--purple); border: 1px solid var(--purple-border); }
+  .num-amber  { background: var(--amber-bg);  color: var(--amber);  border: 1px solid var(--amber-border);  }
+  .num-cyan   { background: var(--cyan-bg);   color: var(--cyan);   border: 1px solid var(--cyan-border);   }
+  .num-green  { background: var(--green-bg);  color: var(--green);  border: 1px solid var(--green-border);  }
+  .num-pink   { background: var(--pink-bg);   color: var(--pink);   border: 1px solid var(--pink-border);   }
+
+  .card-label {
+    flex: 1;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .card-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .card-ts {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .card-duration {
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-weight: 600;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .dur-blue   { background: var(--blue-bg);   color: var(--blue);   }
+  .dur-purple { background: var(--purple-bg); color: var(--purple); }
+  .dur-amber  { background: var(--amber-bg);  color: var(--amber);  }
+  .dur-cyan   { background: var(--cyan-bg);   color: var(--cyan);   }
+  .dur-green  { background: var(--green-bg);  color: var(--green);  }
+  .dur-pink   { background: var(--pink-bg);   color: var(--pink);   }
+
+  .collapse-icon {
+    font-size: 10px;
+    color: var(--text-muted);
+    transition: transform 0.2s;
+    flex-shrink: 0;
+  }
+
+  .collapse-icon.open { transform: rotate(90deg); }
+
+  .card-body {
+    border-top: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .card-body.collapsed { display: none; }
+
+  .card-body-inner {
+    padding: 12px 14px;
+    font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.7;
+    overflow-x: auto;
+    max-height: 320px;
+    overflow-y: auto;
+  }
+
+  .card-body-inner::-webkit-scrollbar { width: 4px; height: 4px; }
+  .card-body-inner::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .empty-state {
+    color: var(--text-muted);
+    font-size: 12px;
+    font-style: italic;
+    padding: 10px 14px;
+    font-family: inherit;
+  }
+
+  /* JSON syntax */
+  .json-key    { color: var(--json-key); }
+  .json-str    { color: var(--json-str); }
+  .json-num    { color: var(--json-num); }
+  .json-bool   { color: var(--json-bool); }
+  .json-null   { color: var(--json-null); }
+  .json-brace  { color: var(--text-dim); }
+  .json-toggle { cursor: pointer; user-select: none; }
+  .json-toggle:hover { opacity: 0.7; }
+  .json-collapsed { color: var(--text-muted); font-style: italic; }
+  .json-children.hidden { display: none; }
+
+  /* Pulse animation on card update */
+  @keyframes card-pulse {
+    0%   { opacity: 1; }
+    25%  { opacity: 0.6; }
+    50%  { opacity: 1; }
+    75%  { opacity: 0.7; }
+    100% { opacity: 1; }
+  }
+
+  .pulsing { animation: card-pulse 0.6s ease-in-out; }
+
+  /* Live text stream */
+  .stream-text {
+    color: var(--cyan);
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  .cursor-blink {
+    display: inline-block;
+    width: 2px;
+    height: 14px;
+    background: var(--cyan);
+    vertical-align: middle;
+    margin-left: 1px;
+    animation: cur-blink 0.9s step-start infinite;
+  }
+
+  @keyframes cur-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  /* Right panel */
+  .chat-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .chat-panel iframe {
+    flex: 1;
+    border: none;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* VDB hidden by default */
+  .vdb-hidden { display: none; }
+  .vdb-visible { display: block; }
+
+  /* Connector lines between cards */
+  .card-connector {
+    display: flex;
+    justify-content: center;
+    height: 10px;
+    flex-shrink: 0;
+  }
+
+  .card-connector::after {
+    content: '';
+    width: 1px;
+    height: 100%;
+    background: linear-gradient(to bottom, var(--border), transparent);
+  }
+</style>
+</head>
+<body>
+
+<div class="root">
+  <!-- Top bar -->
+  <div class="top-bar">
+    <div class="rec-badge"><div class="rec-dot"></div>REC</div>
+    <div>
+      <div class="top-title">AI Pipeline Visualizer</div>
+      <div class="top-subtitle">Live behind-the-scenes view</div>
+    </div>
+    <div class="top-actions">
+      <div class="ws-status">
+        <div class="ws-dot" id="wsDot"></div>
+        <span id="wsLabel">Connecting…</span>
+      </div>
+      <button class="btn" id="vdbToggle" onclick="toggleVDB()">Show VDB Card</button>
+      <button class="btn" onclick="clearPipeline()">Clear</button>
+    </div>
+  </div>
+
+  <!-- Split -->
+  <div class="split">
+
+    <!-- LEFT: Pipeline panel -->
+    <div class="pipeline-panel">
+      <div class="pipeline-header">
+        <div class="pipeline-header-title">Pipeline Stages</div>
+        <div class="request-id" id="currentReqId">—</div>
+      </div>
+
+      <div class="pipeline-scroll" id="pipelineScroll">
+
+        <!-- Stage 1: Incoming Request -->
+        <div class="stage-card" id="card-incoming" data-color="blue">
+          <div class="card-header" onclick="toggleCard('incoming')">
+            <div class="stage-num num-blue">1</div>
+            <div class="card-label">Incoming Request</div>
+            <div class="card-meta">
+              <span class="card-ts" id="ts-incoming"></span>
+              <span class="card-duration dur-blue" id="dur-incoming" style="display:none"></span>
+            </div>
+            <span class="collapse-icon" id="icon-incoming">▶</span>
+          </div>
+          <div class="card-body collapsed" id="body-incoming">
+            <div class="empty-state">Waiting for request…</div>
+          </div>
+        </div>
+
+        <div class="card-connector"></div>
+
+        <!-- Stage 2: Prompt Assembly -->
+        <div class="stage-card" id="card-prompt" data-color="purple">
+          <div class="card-header" onclick="toggleCard('prompt')">
+            <div class="stage-num num-purple">2</div>
+            <div class="card-label">Prompt Assembly</div>
+            <div class="card-meta">
+              <span class="card-ts" id="ts-prompt"></span>
+              <span class="card-duration dur-purple" id="dur-prompt" style="display:none"></span>
+            </div>
+            <span class="collapse-icon" id="icon-prompt">▶</span>
+          </div>
+          <div class="card-body collapsed" id="body-prompt">
+            <div class="empty-state">Waiting for prompt construction…</div>
+          </div>
+        </div>
+
+        <div class="card-connector"></div>
+
+        <!-- Stage 3: API Payload -->
+        <div class="stage-card" id="card-payload" data-color="amber">
+          <div class="card-header" onclick="toggleCard('payload')">
+            <div class="stage-num num-amber">3</div>
+            <div class="card-label">Outgoing API Payload</div>
+            <div class="card-meta">
+              <span class="card-ts" id="ts-payload"></span>
+              <span class="card-duration dur-amber" id="dur-payload" style="display:none"></span>
+            </div>
+            <span class="collapse-icon" id="icon-payload">▶</span>
+          </div>
+          <div class="card-body collapsed" id="body-payload">
+            <div class="empty-state">Waiting for API call…</div>
+          </div>
+        </div>
+
+        <div class="card-connector"></div>
+
+        <!-- Stage 4: AI Response -->
+        <div class="stage-card" id="card-response" data-color="cyan">
+          <div class="card-header" onclick="toggleCard('response')">
+            <div class="stage-num num-cyan">4</div>
+            <div class="card-label">AI Response Stream</div>
+            <div class="card-meta">
+              <span class="card-ts" id="ts-response"></span>
+              <span class="card-duration dur-cyan" id="dur-response" style="display:none"></span>
+            </div>
+            <span class="collapse-icon" id="icon-response">▶</span>
+          </div>
+          <div class="card-body collapsed" id="body-response">
+            <div class="empty-state">Waiting for AI response…</div>
+          </div>
+        </div>
+
+        <div class="card-connector"></div>
+
+        <!-- Stage 5: Final Output -->
+        <div class="stage-card" id="card-output" data-color="green">
+          <div class="card-header" onclick="toggleCard('output')">
+            <div class="stage-num num-green">5</div>
+            <div class="card-label">Final Output</div>
+            <div class="card-meta">
+              <span class="card-ts" id="ts-output"></span>
+              <span class="card-duration dur-green" id="dur-output" style="display:none"></span>
+            </div>
+            <span class="collapse-icon" id="icon-output">▶</span>
+          </div>
+          <div class="card-body collapsed" id="body-output">
+            <div class="empty-state">Waiting for completion…</div>
+          </div>
+        </div>
+
+        <!-- Stage 6: Vector DB (hidden by default) -->
+        <div class="card-connector vdb-hidden" id="vdb-connector"></div>
+        <div class="stage-card vdb-hidden" id="card-vdb" data-color="pink">
+          <div class="card-header" onclick="toggleCard('vdb')">
+            <div class="stage-num num-pink">6</div>
+            <div class="card-label">Vector DB Search</div>
+            <div class="card-meta">
+              <span class="card-ts" id="ts-vdb"></span>
+              <span class="card-duration dur-pink" id="dur-vdb" style="display:none"></span>
+            </div>
+            <span class="collapse-icon" id="icon-vdb">▶</span>
+          </div>
+          <div class="card-body collapsed" id="body-vdb">
+            <div class="empty-state">Click "Run VDB Search" to demo…</div>
+          </div>
+        </div>
+
+        <div style="padding:8px 0;">
+          <button class="btn vdb-hidden" id="vdbRunBtn" onclick="runVDBSearch()" style="width:100%;border-style:dashed;">
+            ⚡ Run Mock VDB Search
+          </button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- RIGHT: Chat iframe -->
+    <div class="chat-panel">
+      <iframe src="/chatbot.html" id="chatIframe" title="Muk AI Chatbot"></iframe>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // WebSocket
+  let ws = null;
+  let reconnectTimer = null;
+  let vdbVisible = false;
+  let streamText = '';
+  let isStreaming = false;
+
+  function setWsStatus(status, label) {
+    const dot = document.getElementById('wsDot');
+    const lbl = document.getElementById('wsLabel');
+    dot.className = 'ws-dot ' + status;
+    lbl.textContent = label;
+  }
+
+  function connect() {
+    ws = new WebSocket(`ws://${window.location.host}`);
+
+    ws.onopen = () => {
+      setWsStatus('connected', 'Connected');
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    };
+
+    ws.onclose = () => {
+      setWsStatus('', 'Disconnected');
+      reconnectTimer = setTimeout(connect, 2000);
+    };
+
+    ws.onerror = () => {
+      setWsStatus('error', 'Error');
+    };
+
+    ws.onmessage = (evt) => {
+      let msg;
+      try { msg = JSON.parse(evt.data); } catch { return; }
+      handleMessage(msg);
+    };
+  }
+
+  function handleMessage(msg) {
+    if (msg.type === 'connected') return;
+    if (msg.type !== 'pipeline_event') return;
+
+    const { stage, requestId, ts, duration, data } = msg;
+
+    document.getElementById('currentReqId').textContent = requestId;
+
+    const time = new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 2 });
+
+    switch (stage) {
+      case 'incoming_request':
+        streamText = '';
+        isStreaming = false;
+        updateCard('incoming', time, null, renderJSON({
+          message: data.message,
+          historyTurns: data.historyTurns,
+          characterCount: data.characterCount,
+          wordCount: data.wordCount,
+        }));
+        break;
+
+      case 'prompt_assembly':
+        updateCard('prompt', time, duration, renderJSON({
+          systemPrompt: data.systemPrompt,
+          systemPromptTokenEstimate: data.systemPromptTokenEstimate,
+          historyMessages: data.historyMessages,
+          userMessage: data.userMessage,
+          totalMessages: data.totalMessages,
+        }));
+        break;
+
+      case 'api_payload':
+        updateCard('payload', time, duration, renderJSON(data));
+        break;
+
+      case 'ai_response':
+        isStreaming = true;
+        streamText = data.firstChunk || '';
+        const ttfb = data.ttfb ? `<div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;font-family:inherit;">TTFB: <span style="color:var(--cyan)">${data.ttfb}ms</span></div>` : '';
+        updateCard('response', time, duration, ttfb + renderStream(streamText));
+        break;
+
+      case 'final_output':
+        isStreaming = false;
+        const usageHtml = data.usage ? `
+          <div style="margin-bottom:10px;display:flex;gap:10px;flex-wrap:wrap;">
+            <span style="background:var(--green-bg);color:var(--green);border:1px solid var(--green-border);padding:2px 8px;border-radius:4px;font-size:11px;">
+              in: ${data.usage.input_tokens} tokens
+            </span>
+            <span style="background:var(--cyan-bg);color:var(--cyan);border:1px solid var(--cyan-border);padding:2px 8px;border-radius:4px;font-size:11px;">
+              out: ${data.usage.output_tokens} tokens
+            </span>
+            <span style="background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border);padding:2px 8px;border-radius:4px;font-size:11px;">
+              total: ${data.totalDuration}ms
+            </span>
+          </div>
+        ` : '';
+        updateCard('output', time, duration,
+          usageHtml + `<div style="color:var(--green);white-space:pre-wrap;font-size:12px;line-height:1.7;">${escHtml(data.fullText || '')}</div>`
+        );
+        // Also update response card with final text (no cursor)
+        const respBody = document.getElementById('body-response');
+        if (respBody) {
+          const existingTtfb = respBody.querySelector('div:first-child');
+          const ttfbHtml = existingTtfb ? existingTtfb.outerHTML : '';
+          respBody.innerHTML = `<div class="card-body-inner">${ttfbHtml}<div class="stream-text">${escHtml(data.fullText || '')}</div></div>`;
+        }
+        break;
+
+      case 'pipeline_error':
+        console.error('Pipeline error:', msg.error);
+        break;
+    }
+  }
+
+  function updateCard(id, ts, duration, htmlContent) {
+    const card = document.getElementById(`card-${id}`);
+    const body = document.getElementById(`body-${id}`);
+    const tsEl = document.getElementById(`ts-${id}`);
+    const durEl = document.getElementById(`dur-${id}`);
+
+    if (ts) tsEl.textContent = ts;
+
+    if (duration !== null && duration !== undefined) {
+      durEl.textContent = duration < 1 ? '<1ms' : `+${duration}ms`;
+      durEl.style.display = 'inline';
+    }
+
+    if (htmlContent !== undefined) {
+      body.innerHTML = `<div class="card-body-inner">${htmlContent}</div>`;
+    }
+
+    // Glow + pulse
+    const color = card.dataset.color;
+    card.classList.remove(...['blue','purple','amber','cyan','green','pink'].map(c => `active-glow-${c}`));
+    card.classList.add(`active-glow-${color}`);
+    card.classList.remove('pulsing');
+    void card.offsetWidth; // reflow
+    card.classList.add('pulsing');
+
+    // Scroll to card
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  // JSON renderer
+  let uidCounter = 0;
+
+  function renderJSON(value, depth = 0) {
+    const uid = `j${uidCounter++}`;
+    if (value === null) return `<span class="json-null">null</span>`;
+    if (typeof value === 'boolean') return `<span class="json-bool">${value}</span>`;
+    if (typeof value === 'number') return `<span class="json-num">${value}</span>`;
+    if (typeof value === 'string') {
+      if (value.length > 200) {
+        const preview = escHtml(value.slice(0, 120));
+        const rest = escHtml(value.slice(120));
+        const restId = `r${uidCounter++}`;
+        return `<span class="json-str">"${preview}<span id="${restId}">${rest}</span><span class="json-toggle" onclick="toggleEl('${restId}')"> …</span>"</span>`;
+      }
+      return `<span class="json-str">"${escHtml(value)}"</span>`;
+    }
+    if (Array.isArray(value)) {
+      if (value.length === 0) return `<span class="json-brace">[]</span>`;
+      const childrenId = `c${uid}`;
+      const items = value.map((v, i) => `<div style="padding-left:16px">${renderJSON(v, depth + 1)}${i < value.length - 1 ? '<span class="json-brace">,</span>' : ''}</div>`).join('');
+      return `<span class="json-brace json-toggle" onclick="toggleEl('${childrenId}')">[</span><span id="${childrenId}" class="json-children">${items}</span><span class="json-brace">]</span>`;
+    }
+    if (typeof value === 'object') {
+      const entries = Object.entries(value);
+      if (entries.length === 0) return `<span class="json-brace">{}</span>`;
+      const childrenId = `c${uid}`;
+      const items = entries.map(([k, v], i) => `<div style="padding-left:16px"><span class="json-key">"${escHtml(k)}"</span><span class="json-brace">: </span>${renderJSON(v, depth + 1)}${i < entries.length - 1 ? '<span class="json-brace">,</span>' : ''}</div>`).join('');
+      return `<span class="json-brace json-toggle" onclick="toggleEl('${childrenId}')">{</span><span id="${childrenId}" class="json-children">${items}</span><span class="json-brace">}</span>`;
+    }
+    return escHtml(String(value));
+  }
+
+  function toggleEl(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('hidden');
+  }
+
+  function renderStream(text) {
+    return `<div class="stream-text">${escHtml(text)}<span class="cursor-blink"></span></div>`;
+  }
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // Toggle card collapse
+  function toggleCard(id) {
+    const body = document.getElementById(`body-${id}`);
+    const icon = document.getElementById(`icon-${id}`);
+    body.classList.toggle('collapsed');
+    icon.classList.toggle('open');
+  }
+
+  function clearPipeline() {
+    const stages = ['incoming', 'prompt', 'payload', 'response', 'output', 'vdb'];
+    stages.forEach(id => {
+      const body = document.getElementById(`body-${id}`);
+      const tsEl = document.getElementById(`ts-${id}`);
+      const durEl = document.getElementById(`dur-${id}`);
+      const card = document.getElementById(`card-${id}`);
+      if (!body) return;
+      const empties = {
+        incoming: 'Waiting for request…',
+        prompt: 'Waiting for prompt construction…',
+        payload: 'Waiting for API call…',
+        response: 'Waiting for AI response…',
+        output: 'Waiting for completion…',
+        vdb: 'Click "Run VDB Search" to demo…',
+      };
+      body.innerHTML = `<div class="empty-state">${empties[id]}</div>`;
+      if (tsEl) tsEl.textContent = '';
+      if (durEl) { durEl.textContent = ''; durEl.style.display = 'none'; }
+      if (card) card.classList.remove(...['blue','purple','amber','cyan','green','pink'].map(c=>`active-glow-${c}`));
+    });
+    document.getElementById('currentReqId').textContent = '—';
+    streamText = '';
+  }
+
+  // VDB toggle
+  function toggleVDB() {
+    vdbVisible = !vdbVisible;
+    const btn = document.getElementById('vdbToggle');
+    const runBtn = document.getElementById('vdbRunBtn');
+    const connector = document.getElementById('vdb-connector');
+    const card = document.getElementById('card-vdb');
+
+    btn.textContent = vdbVisible ? 'Hide VDB Card' : 'Show VDB Card';
+    btn.classList.toggle('active', vdbVisible);
+
+    [runBtn, connector, card].forEach(el => {
+      el.classList.toggle('vdb-hidden', !vdbVisible);
+      el.classList.toggle('vdb-visible', vdbVisible);
+    });
+  }
+
+  // Mock VDB search
+  async function runVDBSearch() {
+    const query = 'What is machine learning?';
+    updateCard('vdb', new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}), null,
+      `<div style="color:var(--text-muted);font-size:11px;margin-bottom:8px;font-family:inherit;">Fetching embeddings…</div>`
+    );
+
+    try {
+      const res = await fetch(`/api/vector-search?q=${encodeURIComponent(query)}`);
+      const data = await res.json();
+
+      const ts = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      updateCard('vdb', ts, data.latencyMs, renderJSON(data));
+    } catch (e) {
+      updateCard('vdb', null, null, `<div style="color:#ef4444">Error: ${e.message}</div>`);
+    }
+  }
+
+  connect();
+</script>
+</body>
+</html>

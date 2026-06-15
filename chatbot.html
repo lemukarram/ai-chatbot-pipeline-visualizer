@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Muk AI Chat</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121e;
+    --border: #2a2a3e;
+    --purple: #a855f7;
+    --purple-dim: #7c3aed;
+    --cyan: #22d3ee;
+    --cyan-dim: #0891b2;
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --text-muted: #64748b;
+    --green: #10b981;
+    --red: #ef4444;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  .chat-container {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    max-width: 100%;
+  }
+
+  /* Header */
+  .chat-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--purple), var(--cyan));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+
+  .header-info h1 {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: 0.3px;
+  }
+
+  .status-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 6px var(--green);
+    animation: pulse-status 2.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse-status {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  .header-actions {
+    margin-left: auto;
+  }
+
+  .btn-clear {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-clear:hover {
+    border-color: var(--purple);
+    color: var(--purple);
+  }
+
+  /* Messages */
+  .messages-area {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    scroll-behavior: smooth;
+  }
+
+  .messages-area::-webkit-scrollbar { width: 5px; }
+  .messages-area::-webkit-scrollbar-track { background: transparent; }
+  .messages-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .message {
+    display: flex;
+    gap: 10px;
+    max-width: 85%;
+    animation: msg-in 0.25s ease-out;
+  }
+
+  @keyframes msg-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .message.user {
+    align-self: flex-end;
+    flex-direction: row-reverse;
+  }
+
+  .message.assistant {
+    align-self: flex-start;
+  }
+
+  .msg-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .message.user .msg-avatar {
+    background: linear-gradient(135deg, var(--purple-dim), var(--purple));
+  }
+
+  .message.assistant .msg-avatar {
+    background: linear-gradient(135deg, var(--cyan-dim), var(--cyan));
+  }
+
+  .msg-bubble {
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.65;
+    word-break: break-word;
+  }
+
+  .message.user .msg-bubble {
+    background: rgba(168, 85, 247, 0.18);
+    border: 1px solid rgba(168, 85, 247, 0.35);
+    border-top-right-radius: 4px;
+    color: var(--text);
+  }
+
+  .message.assistant .msg-bubble {
+    background: rgba(34, 211, 238, 0.08);
+    border: 1px solid rgba(34, 211, 238, 0.2);
+    border-top-left-radius: 4px;
+    color: var(--text);
+  }
+
+  .msg-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    padding: 0 4px;
+  }
+
+  .message.user .msg-meta { text-align: right; }
+
+  /* Typing indicator */
+  .typing-indicator {
+    display: flex;
+    align-self: flex-start;
+    gap: 10px;
+    align-items: center;
+    padding: 4px 0;
+  }
+
+  .typing-dots {
+    display: flex;
+    gap: 4px;
+    padding: 10px 14px;
+    background: rgba(34, 211, 238, 0.08);
+    border: 1px solid rgba(34, 211, 238, 0.2);
+    border-radius: 12px;
+    border-top-left-radius: 4px;
+  }
+
+  .typing-dots span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--cyan);
+    animation: dot-bounce 1.2s ease-in-out infinite;
+  }
+
+  .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+  @keyframes dot-bounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+    30% { transform: translateY(-5px); opacity: 1; }
+  }
+
+  .hidden { display: none !important; }
+
+  /* Welcome */
+  .welcome {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    gap: 12px;
+    color: var(--text-dim);
+    text-align: center;
+    padding: 40px 20px;
+  }
+
+  .welcome-icon {
+    font-size: 48px;
+    filter: drop-shadow(0 0 20px rgba(168,85,247,0.4));
+  }
+
+  .welcome h2 {
+    font-size: 22px;
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .welcome p {
+    font-size: 14px;
+    color: var(--text-muted);
+    max-width: 280px;
+  }
+
+  .suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 8px;
+  }
+
+  .suggestion-chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 7px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .suggestion-chip:hover {
+    border-color: var(--purple);
+    color: var(--purple);
+    background: rgba(168, 85, 247, 0.08);
+  }
+
+  /* Input area */
+  .input-area {
+    padding: 16px 20px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+  }
+
+  .input-wrapper {
+    flex: 1;
+    position: relative;
+  }
+
+  textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.5;
+    padding: 10px 14px;
+    resize: none;
+    min-height: 42px;
+    max-height: 120px;
+    overflow-y: auto;
+    transition: border-color 0.2s;
+    outline: none;
+  }
+
+  textarea:focus {
+    border-color: var(--purple);
+    box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.1);
+  }
+
+  textarea::placeholder { color: var(--text-muted); }
+
+  .send-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--purple-dim), var(--purple));
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.2s;
+    box-shadow: 0 0 12px rgba(168, 85, 247, 0.3);
+  }
+
+  .send-btn:hover:not(:disabled) {
+    transform: scale(1.05);
+    box-shadow: 0 0 20px rgba(168, 85, 247, 0.5);
+  }
+
+  .send-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .send-btn svg { width: 18px; height: 18px; fill: white; }
+
+  .char-count {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: right;
+    margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div class="chat-container">
+  <div class="chat-header">
+    <div class="avatar">✦</div>
+    <div class="header-info">
+      <h1>Muk AI</h1>
+      <div class="status-line">
+        <div class="status-dot"></div>
+        <span>Online · claude-opus-4-7</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn-clear" onclick="clearChat()">Clear</button>
+    </div>
+  </div>
+
+  <div class="messages-area" id="messagesArea">
+    <div class="welcome" id="welcome">
+      <div class="welcome-icon">✦</div>
+      <h2>Muk AI Assistant</h2>
+      <p>Powered by Claude Opus 4.7. Ask me anything.</p>
+      <div class="suggestions">
+        <button class="suggestion-chip" onclick="sendSuggestion(this)">Explain machine learning</button>
+        <button class="suggestion-chip" onclick="sendSuggestion(this)">Write a Python function</button>
+        <button class="suggestion-chip" onclick="sendSuggestion(this)">What is a neural network?</button>
+        <button class="suggestion-chip" onclick="sendSuggestion(this)">How does RAG work?</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="typingRow" class="typing-indicator hidden">
+    <div class="msg-avatar" style="background: linear-gradient(135deg, #0891b2, #22d3ee);">✦</div>
+    <div class="typing-dots"><span></span><span></span><span></span></div>
+  </div>
+
+  <div class="input-area">
+    <div class="input-row">
+      <div class="input-wrapper">
+        <textarea
+          id="msgInput"
+          placeholder="Message Muk AI..."
+          rows="1"
+          onkeydown="handleKey(event)"
+          oninput="autoResize(this); updateCharCount(this)"
+        ></textarea>
+      </div>
+      <button class="send-btn" id="sendBtn" onclick="sendMessage()" title="Send">
+        <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+      </button>
+    </div>
+    <div class="char-count" id="charCount"></div>
+  </div>
+</div>
+
+<script>
+  let history = [];
+  let isStreaming = false;
+
+  function formatTime(date) {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function autoResize(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+  }
+
+  function updateCharCount(el) {
+    const count = el.value.length;
+    const el2 = document.getElementById('charCount');
+    el2.textContent = count > 0 ? `${count} chars` : '';
+  }
+
+  function handleKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  }
+
+  function sendSuggestion(btn) {
+    document.getElementById('msgInput').value = btn.textContent;
+    sendMessage();
+  }
+
+  function scrollToBottom() {
+    const area = document.getElementById('messagesArea');
+    area.scrollTop = area.scrollHeight;
+  }
+
+  function showTyping(show) {
+    document.getElementById('typingRow').classList.toggle('hidden', !show);
+    if (show) scrollToBottom();
+  }
+
+  function appendMessage(role, text, timestamp) {
+    const welcome = document.getElementById('welcome');
+    if (welcome) welcome.remove();
+
+    const area = document.getElementById('messagesArea');
+    const div = document.createElement('div');
+    div.className = `message ${role}`;
+    div.innerHTML = `
+      <div class="msg-avatar">${role === 'user' ? '◎' : '✦'}</div>
+      <div>
+        <div class="msg-bubble" id="bubble-${Date.now()}">${escapeHtml(text)}</div>
+        <div class="msg-meta">${formatTime(timestamp || new Date())}</div>
+      </div>
+    `;
+    area.appendChild(div);
+    scrollToBottom();
+    return div.querySelector('.msg-bubble');
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  async function sendMessage() {
+    const input = document.getElementById('msgInput');
+    const message = input.value.trim();
+    if (!message || isStreaming) return;
+
+    isStreaming = true;
+    document.getElementById('sendBtn').disabled = true;
+    input.value = '';
+    input.style.height = 'auto';
+    document.getElementById('charCount').textContent = '';
+
+    const userTime = new Date();
+    appendMessage('user', message, userTime);
+    showTyping(true);
+
+    // Add to history
+    history.push({ role: 'user', content: message });
+
+    // Trim history to last 10 turns
+    if (history.length > 20) history = history.slice(-20);
+
+    let assistantBubble = null;
+    let assistantText = '';
+    let firstChunk = true;
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, history: history.slice(0, -1) }),
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split('\n\n');
+        buffer = parts.pop();
+
+        for (const part of parts) {
+          if (!part.startsWith('data: ')) continue;
+          let payload;
+          try { payload = JSON.parse(part.slice(6)); } catch { continue; }
+
+          if (payload.type === 'text') {
+            if (firstChunk) {
+              showTyping(false);
+              assistantBubble = appendMessage('assistant', '', new Date());
+              firstChunk = false;
+            }
+            assistantText += payload.text;
+            if (assistantBubble) {
+              assistantBubble.textContent = assistantText;
+              scrollToBottom();
+            }
+          } else if (payload.type === 'done') {
+            history.push({ role: 'assistant', content: assistantText });
+          } else if (payload.type === 'error') {
+            showTyping(false);
+            appendMessage('assistant', `Error: ${payload.error}`, new Date());
+          }
+        }
+      }
+    } catch (err) {
+      showTyping(false);
+      if (!assistantBubble) appendMessage('assistant', `Connection error: ${err.message}`, new Date());
+    }
+
+    showTyping(false);
+    isStreaming = false;
+    document.getElementById('sendBtn').disabled = false;
+    input.focus();
+  }
+
+  function clearChat() {
+    history = [];
+    const area = document.getElementById('messagesArea');
+    area.innerHTML = `
+      <div class="welcome" id="welcome">
+        <div class="welcome-icon">✦</div>
+        <h2>Muk AI Assistant</h2>
+        <p>Powered by Claude Opus 4.7. Ask me anything.</p>
+        <div class="suggestions">
+          <button class="suggestion-chip" onclick="sendSuggestion(this)">Explain machine learning</button>
+          <button class="suggestion-chip" onclick="sendSuggestion(this)">Write a Python function</button>
+          <button class="suggestion-chip" onclick="sendSuggestion(this)">What is a neural network?</button>
+          <button class="suggestion-chip" onclick="sendSuggestion(this)">How does RAG work?</button>
+        </div>
+      </div>
+    `;
+  }
+</script>
+</body>
+</html>
